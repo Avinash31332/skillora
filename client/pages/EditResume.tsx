@@ -4,10 +4,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useEffect, useState } from "react";
 import { fetchMyResume, upsertMyResume, Resume } from "@/lib/resume.service";
+import { generateResumeWithAI, saveGeminiApiKey, getGeminiApiKey, AIResumeRequest } from "@/lib/ai-resume.service";
 import { useNavigate } from "react-router-dom";
-import { Loader2 } from "lucide-react";
+import { Loader2, Sparkles, Settings } from "lucide-react";
 import { useProfile } from "@/contexts/ProfileContext";
 
 type FormState = {
@@ -45,6 +47,9 @@ export default function EditResumePage() {
   });
   const [saving, setSaving] = useState(false);
   const [mySkills, setMySkills] = useState<string>("");
+  const [aiGenerating, setAiGenerating] = useState(false);
+  const [apiKey, setApiKey] = useState<string>("");
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -72,11 +77,72 @@ export default function EditResumePage() {
       if (mounted && profile?.skills_i_have) {
         setMySkills((profile.skills_i_have as string[]).join(", "));
       }
+      // Load existing API key
+      if (mounted) {
+        setApiKey(getGeminiApiKey() || "");
+      }
     })();
     return () => { mounted = false };
   }, [profile]);
 
   const update = (key: keyof FormState, value: string) => setForm(prev => ({ ...prev, [key]: value }));
+
+  const generateWithAI = async () => {
+    if (!form.full_name.trim()) {
+      alert("Please enter your full name first");
+      return;
+    }
+
+    setAiGenerating(true);
+    try {
+      const aiRequest: AIResumeRequest = {
+        full_name: form.full_name,
+        headline: form.headline,
+        email: form.email,
+        phone: form.phone,
+        location: form.location,
+        summary: form.summary,
+        education: form.education,
+        skills: form.skills,
+        experience: form.experience,
+        projects: form.projects,
+        achievements: form.achievements,
+        certifications: form.certifications,
+      };
+
+      const aiResume = await generateResumeWithAI(aiRequest);
+      
+      // Update form with AI-generated content
+      setForm({
+        full_name: aiResume.full_name,
+        headline: aiResume.headline,
+        email: aiResume.email,
+        phone: aiResume.phone,
+        location: aiResume.location,
+        links: "", // AI doesn't generate links
+        summary: aiResume.summary,
+        education: aiResume.education.map(e => [e.school, e.degree, e.duration].filter(Boolean).join(" | ")).join("\n"),
+        skills: aiResume.technical_skills.map(s => `${s.section}: ${s.items.join(", ")}`).join("\n"),
+        experience: aiResume.experience.map(exp => [`${exp.role || ""} | ${exp.company} | ${exp.duration || ""}`, ...exp.bullets.map(b => `- ${b}`)].join("\n")).join("\n\n"),
+        projects: aiResume.projects.map(p => [p.name, ...(p.bullets || []).map(b => `- ${b}`)].join("\n")).join("\n\n"),
+        achievements: aiResume.achievements.join("\n"),
+        certifications: aiResume.certifications.map(c => [c.name, c.issuer, c.year].filter(Boolean).join(" | ")).join("\n"),
+      });
+    } catch (error) {
+      console.error("AI Generation Error:", error);
+      alert(`Failed to generate resume: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    } finally {
+      setAiGenerating(false);
+    }
+  };
+
+  const saveApiKey = () => {
+    if (apiKey.trim()) {
+      saveGeminiApiKey(apiKey.trim());
+      setShowApiKeyDialog(false);
+      alert("API key saved successfully!");
+    }
+  };
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -159,7 +225,57 @@ export default function EditResumePage() {
         )}
         <Card>
           <CardHeader>
-            <CardTitle>Build Your Resume</CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle>Build Your Resume</CardTitle>
+              <div className="flex items-center gap-2">
+                <Dialog open={showApiKeyDialog} onOpenChange={setShowApiKeyDialog}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Settings className="w-4 h-4 mr-2" />
+                      API Key
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle>Gemini API Key</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div>
+                        <Label htmlFor="api-key">Enter your Gemini API Key</Label>
+                        <Input
+                          id="api-key"
+                          type="password"
+                          value={apiKey}
+                          onChange={(e) => setApiKey(e.target.value)}
+                          placeholder="AIza..."
+                        />
+                        <p className="text-xs text-gray-500 mt-1">
+                          Get your API key from <a href="https://makersuite.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="text-indigo-600 underline">Google AI Studio</a>
+                        </p>
+                      </div>
+                      <Button onClick={saveApiKey} className="w-full">Save API Key</Button>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+                <Button 
+                  onClick={generateWithAI} 
+                  disabled={aiGenerating || !form.full_name.trim()}
+                  className="bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 text-white"
+                >
+                  {aiGenerating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      AI Generating...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 mr-2" />
+                      Generate with AI
+                    </>
+                  )}
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
             <form className="space-y-6" onSubmit={onSubmit}>

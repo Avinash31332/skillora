@@ -6,7 +6,7 @@ import { fetchMyResume, Resume } from "@/lib/resume.service";
 import { useAuth } from "@/contexts/AuthContext";
 import { useProfile } from "@/contexts/ProfileContext";
 import { useNavigate } from "react-router-dom";
-import { Briefcase, GraduationCap, Cpu, Trophy, Award, FolderGit2, Mail, Phone, MapPin, Link2, Sparkles } from "lucide-react";
+import { Briefcase, GraduationCap, Cpu, Trophy, Award, FolderGit2, Mail, Phone, MapPin, Link2, Sparkles, Loader2 } from "lucide-react";
 import { usePosts } from "@/contexts/PostsContext";
 
 export default function ResumePage() {
@@ -18,6 +18,7 @@ export default function ResumePage() {
   const [smartLoading, setSmartLoading] = useState(false);
   const [smartOpen, setSmartOpen] = useState(false);
   const [smartResults, setSmartResults] = useState<{ id: string; score: number; matched: string[] }[]>([]);
+  const [currentAnalysisStep, setCurrentAnalysisStep] = useState("");
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -90,6 +91,8 @@ export default function ResumePage() {
   function computeSmartTrades() {
     setSmartOpen(true);
     setSmartLoading(true);
+    setCurrentAnalysisStep("");
+    
     // Ensure we have latest posts
     refreshPosts();
     const skillSections = resume.technical_skills || [];
@@ -113,11 +116,25 @@ export default function ResumePage() {
     .sort((a, b) => b.score - a.score)
     .slice(0, 20);
 
-    // small delay to feel deliberate
-    setTimeout(() => {
-      setSmartResults(results);
-      setSmartLoading(false);
-    }, 700);
+    // AI analysis simulation with progressive steps
+    const steps = [
+      "Analyzing your skills profile...",
+      "Scanning available opportunities...",
+      "Computing skill compatibility scores...",
+      "Ranking best matches...",
+      "Finalizing recommendations..."
+    ];
+    
+    let currentStep = 0;
+    const stepInterval = setInterval(() => {
+      setCurrentAnalysisStep(steps[currentStep]);
+      currentStep++;
+      if (currentStep >= steps.length) {
+        clearInterval(stepInterval);
+        setSmartResults(results);
+        setSmartLoading(false);
+      }
+    }, 800);
   }
 
   return (
@@ -127,9 +144,9 @@ export default function ResumePage() {
         <div className="flex justify-end gap-2 mb-6 print:hidden">
           <Button variant="outline" onClick={() => window.print()}>Download / Print</Button>
           <Button onClick={() => navigate("/resume/edit")}>Edit</Button>
-          <Button onClick={computeSmartTrades} className="bg-indigo-600 hover:bg-indigo-700 text-white inline-flex items-center gap-2">
-            <Sparkles size={16} />
-            Smart Trades
+          <Button onClick={computeSmartTrades} disabled={smartLoading} className="bg-indigo-600 hover:bg-indigo-700 disabled:opacity-70 text-white inline-flex items-center gap-2">
+            {smartLoading ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {smartLoading ? "Scanning…" : "Smart Trades"}
           </Button>
         </div>
 
@@ -382,11 +399,14 @@ export default function ResumePage() {
             <div className="p-6 overflow-y-auto h-full">
               {smartLoading ? (
                 <div className="flex flex-col items-center justify-center py-12 text-center text-slate-700">
-                  <div className="h-10 w-10 rounded-full bg-gradient-to-br from-indigo-600 to-indigo-400 animate-pulse mb-3" />
-                  <div className="h-2 w-40 bg-slate-100 rounded-full overflow-hidden">
+                  <div className="h-12 w-12 rounded-full bg-gradient-to-br from-indigo-600 to-indigo-400 flex items-center justify-center mb-4">
+                    <Loader2 className="h-6 w-6 text-white animate-spin" />
+                  </div>
+                  <div className="h-2 w-60 bg-slate-100 rounded-full overflow-hidden mb-4">
                     <div className="h-full w-1/3 animate-[loading_1.4s_ease-in-out_infinite] bg-gradient-to-r from-indigo-400 via-indigo-600 to-indigo-400" />
                   </div>
-                  <p className="mt-3 text-sm">Scanning posts and matching your skills…</p>
+                  <p className="text-lg font-medium text-slate-800">AI Analysis in Progress</p>
+                  <p className="mt-2 text-sm text-slate-600">{currentAnalysisStep}</p>
                 </div>
               ) : smartResults.length === 0 ? (
                 <div className="text-center text-sm text-slate-600">No close matches yet. Try adding more specific skills.</div>
